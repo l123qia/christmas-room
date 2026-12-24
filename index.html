@@ -25,6 +25,12 @@
     #app { position: fixed; inset: 0; cursor: grab; }
     #app:active { cursor: grabbing; }
 
+    /* Dreamy warm-to-twilight filmic vignette matching the cozy illustration atmosphere */
+    #vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 12;
+      background: radial-gradient(ellipse at center, rgba(255, 200, 110, 0.03) 45%, rgba(28, 22, 58, 0.42) 100%);
+    }
+
     /* Cinematic fade overlay during room <-> balcony camera dolly */
     #dollyFlash {
       position: fixed; inset: 0;
@@ -206,6 +212,7 @@
 </head>
 <body>
   <div id="app"></div>
+  <div id="vignette"></div>
   <div id="dollyFlash"></div>
 
   <div class="hud" id="hud">
@@ -337,11 +344,45 @@
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     app.appendChild(renderer.domElement);
 
-    // Lightweight lights strictly for our 3D Christmas Tree ornaments & boughs
-    scene.add(new THREE.HemisphereLight(0xfff4df, 0x2c3b64, 1.35));
-    const keyLight = new THREE.DirectionalLight(0xffe6c4, 1.25);
-    keyLight.position.set(1.5, 4.0, 2.5);
+    // Lightweight warm-gold + cool-lavender lighting for the 3D Christmas Tree
+    scene.add(new THREE.HemisphereLight(0xffd699, 0x3b3878, 1.35));
+    const keyLight = new THREE.DirectionalLight(0xffc978, 1.35);
+    keyLight.position.set(0.4, 3.6, 2.2);
     scene.add(keyLight);
+
+    // Soft glow sprite texture (used by dust motes, tree warm halo, sparkles & fireworks)
+    function makeGlowTex() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.35, 'rgba(255,248,225,0.82)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+    const glowTex = makeGlowTex();
+
+    // Floating warm golden dust motes drifting gently through the cozy room!
+    const DUST_COUNT = 120;
+    const dustPos = new Float32Array(DUST_COUNT * 3);
+    const dustSpeeds = new Float32Array(DUST_COUNT);
+    for (let i = 0; i < DUST_COUNT; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.6 + Math.random() * 5.2;
+      dustPos[i * 3] = Math.cos(a) * r;
+      dustPos[i * 3 + 1] = -1.2 + Math.random() * 3.2;
+      dustPos[i * 3 + 2] = Math.sin(a) * r;
+      dustSpeeds[i] = 0.08 + Math.random() * 0.16;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ size: 0.08, map: glowTex, color: 0xffdf8e, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    scene.add(dustPoints);
 
     // Load 3 tiny Cycles 360° Equirectangular Panoramas (~90-117KB each!)
     const texLoader = new THREE.TextureLoader();
@@ -379,19 +420,7 @@
     );
     scene.add(dimSphere);
 
-    // Soft glow sprite texture
-    function makeGlowTex() {
-      const c = document.createElement('canvas');
-      c.width = 64; c.height = 64;
-      const g = c.getContext('2d');
-      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, 'rgba(255,255,255,1)');
-      gr.addColorStop(0.35, 'rgba(255,248,225,0.82)');
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-      return new THREE.CanvasTexture(c);
-    }
-    const glowTex = makeGlowTex();
+    // (glowTex initialized above)
 
     // ============================================================
     // Lush 3D Interactive Christmas Tree Locked Pixel-Perfectly in Terracotta Pot!
@@ -547,6 +576,14 @@
     pGeo.setAttribute('position', new THREE.BufferAttribute(pCur, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
     const pMat = new THREE.PointsMaterial({ size: 0.10, map: glowTex, vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    // Warm golden ambient glow sprite nestled behind the Christmas tree
+    const treeWarmGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: glowTex, color: 0xffb84d, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    treeWarmGlow.position.set(0, 1.35, -0.35);
+    treeWarmGlow.scale.set(4.2, 4.4, 1);
+    treeGroup.add(treeWarmGlow);
+
     treeGroup.add(new THREE.Points(pGeo, pMat));
 
     // ============================================================
@@ -1077,6 +1114,14 @@
         b.geo.attributes.position.needsUpdate = true;
         b.mat.opacity = Math.max(0, 1 - Math.pow(b.age / b.maxAge, 1.4));
       }
+
+      // Gentle drifting warm golden dust motes
+      const dArr = dustGeo.attributes.position.array;
+      for (let i = 0; i < DUST_COUNT; i++) {
+        dArr[i * 3 + 1] += dustSpeeds[i] * dt;
+        if (dArr[i * 3 + 1] > 2.2) dArr[i * 3 + 1] = -1.2;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
 
       renderer.render(scene, camera);
     }
